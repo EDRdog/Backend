@@ -1,6 +1,7 @@
 package com.edrdog.archiverservice.clickhouse;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Primary;
 import org.springframework.boot.http.client.ClientHttpRequestFactoryBuilder;
 import org.springframework.boot.http.client.ClientHttpRequestFactorySettings;
 import org.springframework.http.MediaType;
@@ -11,6 +12,8 @@ import java.time.Duration;
 
 /** ClickHouse HTTP(8123) 접속 한 곳. 접속 정보와 타임아웃을 이 클래스만 알면 되게 모아 둔다. */
 // 타임아웃이 없으면 ClickHouse 가 느려질 때 Kafka 컨슈머 스레드가 무한정 잡혀 적재가 통째로 멈춘다.
+// 아카이브는 타임아웃이 다른 인스턴스를 따로 쓴다(ArchiveKafkaConfig). 이름 없이 주입받는 곳은 이쪽을 받는다.
+@Primary
 @Component
 public class ClickHouseHttp {
 

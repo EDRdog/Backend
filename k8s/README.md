@@ -306,8 +306,9 @@ Machine Identity 자격증명 Secret 생성 1회, `kubectl apply -f k8s/infisica
 
 ## 이벤트 아카이브 (MinIO, 로컬 전용)
 
-`events` 원본은 7일 TTL 로 지워진다. 침해는 발각까지 몇 주가 걸리는 일이 흔해서, 지워지기 전에
-하루치씩 S3 호환 스토리지로 내보낸다(archiver 의 `EventArchiver`). 로컬은 MinIO, 배포는 실제 S3 다.
+ClickHouse 의 `events` 원본은 7일 TTL 로 지워진다. 침해는 발각까지 몇 주가 걸리는 일이 흔해서, archiver 가
+컨슈머 그룹 `archiver-s3` 로 `events` 토픽을 따로 읽어 S3 호환 스토리지에 Parquet 로 먼저 쓴다(`EventArchiveListener`, ADR 037).
+로컬은 MinIO, 배포는 실제 S3 다.
 
 ```bash
 sudo kubectl apply -f k8s/local/minio.yaml
@@ -317,14 +318,16 @@ kubectl -n edrdog port-forward svc/minio 9001:9001   # 콘솔 http://localhost:9
 - **배포서버에는 안 올라간다.** CD 는 `k8s/` 바로 아래 `*.yaml` 만 훑어서 하위 디렉터리는 대상이 아니다.
 - Infisical 에 `ARCHIVE_ACCESS_KEY`·`ARCHIVE_SECRET_KEY` 가 있어야 한다. MinIO root 계정과 archiver 가
   같은 키를 쓴다. 값이 갈리면 ClickHouse 가 인증에서 막힌다.
-- 기본은 꺼져 있다. 켜려면 `ARCHIVE_ENABLED=true`. 매일 03:30 에 6일 지난 하루치를 내보낸다.
+- 기본은 꺼져 있다. 켜려면 `ARCHIVE_ENABLED=true`. poll 한 번(최대 20,000건, 1MB 또는 20초)이 파일 하나가 된다.
 - 버킷(`edrdog-archive`)은 MinIO 가 자동으로 만들지 않아 사이드카(`mc`)가 만든다. 이게 없으면 INSERT 가 그대로 실패한다.
 - 내보낸 것을 확인하거나 조사에 쓸 때는 ClickHouse 에서 그대로 읽는다.
   ```sql
   SELECT count() FROM s3('http://minio:9000/edrdog-archive/events/**/*.parquet',
                          '<ACCESS_KEY>', '<SECRET_KEY>', 'Parquet');
   ```
-- 같은 날을 다시 내보내도 경로가 같고 `s3_truncate_on_insert` 로 덮어써서 중복이 안 쌓인다.
+- 파일 경로는 `events/dt=<첫 레코드의 Kafka 시각 날짜>/p<partition>-o<offset>.parquet` 이다. 같은 배치를 재시도하면 같은 경로를 덮어쓴다.
+  리밸런싱으로 배치가 겹치면 같은 레코드가 두 파일에 들어갈 수 있어서, 읽을 때 `(kafka_partition, kafka_offset)` 으로 중복을 걸러낸다.
+- 쓰기에 실패하면 커밋하지 않고 10초마다 다시 시도한다. Kafka 보존 기간 안에 원인을 고쳐야 한다.
 
 ## 메모
 
