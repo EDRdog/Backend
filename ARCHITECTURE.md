@@ -15,7 +15,7 @@
 | 판정 | `detector-service` | Kafka Streams 로 tenant/host 별 상관분석. `alerts` 발행 |
 | 알림 | `alert-service` | `alerts` 소비 → tenant 별 Slack webhook |
 | 대응 | `responder-service` | `alerts` 소비(dry-run 권고) + kill 명령 큐를 MySQL 에 보관 |
-| 저장 | `archiver-service` | `events`·`alerts` 소비 → ClickHouse 적재, S3 내보내기 |
+| 저장 | `archiver-service` | `events`·`alerts` 소비 → ClickHouse 적재, `events` 원본 S3 아카이빙 |
 | 조회 | `api-service` | 프론트용 읽기 API, 인증, tenant·알림 설정 |
 | 계약 | `event-schema` | `events` 토픽 스키마(.proto)와 Kafka·관측 유틸. 서비스가 아니라 라이브러리 |
 
@@ -28,7 +28,7 @@
 ```
 Go Agent ──HTTPS──▶ collector ──[events]──▶ detector ──[alerts]──┬──▶ alert ──▶ Slack
                         │                                        ├──▶ responder
-                        │                                        └──▶ archiver ──▶ ClickHouse ──▶ S3
+                        │                                        └──▶ archiver ──▶ ClickHouse
                         ▼
                     api-service ◀── 프론트엔드
 ```
@@ -69,7 +69,7 @@ Go Agent ──HTTPS──▶ collector ──[events]──▶ detector ──[
 | Kafka | 전 서비스 | `events`(3파티션, key=host, Protobuf), `alerts`(3파티션, JSON). 복제 1, 브로커 1대 |
 | ClickHouse | archiver(쓰기), api-service(읽기) | `edrdog.events`(TTL 7일), `edrdog.alerts`(ReplacingMergeTree, TTL 90일), `edrdog.events_hourly`(롤업, 180일) |
 | MySQL | collector, responder, api-service | 노드 등록, 명령 큐, 계정·tenant·알림 상태. 서비스마다 스키마를 따로 둔다 |
-| S3 / MinIO | archiver | 만료 전 원본을 Parquet 으로 내보낸다. 기본 OFF(`ARCHIVE_ENABLED`) |
+| S3 / MinIO | archiver | `events` 원본을 Kafka 에서 바로 Parquet 로 쓴다(그룹 `archiver-s3`, ADR 037). 기본 OFF(`ARCHIVE_ENABLED`) |
 | Slack Incoming Webhook | alert-service | tenant 별 알림. 전역 폴백은 두지 않는다 |
 | New Relic | 전 서비스 | 운영 관측. 자바 에이전트가 전부 맡고 앱의 OTLP 는 꺼져 있다 |
 | otel-lgtm (Tempo/Loki/Prometheus) | 전 서비스 | 로컬 전용 관측 |
