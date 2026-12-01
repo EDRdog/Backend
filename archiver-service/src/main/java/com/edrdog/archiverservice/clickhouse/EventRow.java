@@ -26,6 +26,15 @@ public final class EventRow {
     }
 
     public static String toJson(Event e, ObjectMapper mapper) {
+        try {
+            return mapper.writeValueAsString(toMap(e));
+        } catch (JsonProcessingException ex) {
+            throw new IllegalStateException("Event JSON 직렬화 실패: " + e, ex);
+        }
+    }
+
+    /** 컬럼 이름 → 값. 아카이브가 여기에 Kafka 위치 컬럼을 더해 쓴다. */
+    public static Map<String, Object> toMap(Event e) {
         Map<String, Object> row = new LinkedHashMap<>();
         row.put("host", e.getHost());
         row.put("tenant_id", e.getTenantId());
@@ -39,10 +48,6 @@ public final class EventRow {
         row.put("domain", e.getDomain());
         row.put("detail", e.getDetail());
         row.put("sha256", e.getSha256());
-        try {
-            return mapper.writeValueAsString(row);
-        } catch (JsonProcessingException ex) {
-            throw new IllegalStateException("Event JSON 직렬화 실패: " + e, ex);
-        }
+        return row;
     }
 }
