@@ -48,7 +48,8 @@ edrdog:
     # 값은 각 서비스(detector-service/archiver-service/alert-service) application.yml 의
     # group-id/application-id 를 그대로 옮겨 적었다. api-demo-arrivals 는 이 서비스의 AlertArrivals 다.
     alerts-consumer-groups: api-demo-arrivals, alert, archiver-alerts
-    events-consumer-groups: detector, archiver
+    # archiver-s3 는 S3 아카이빙 그룹(ADR 037). 아카이빙이 꺼져 있으면 그룹이 없어 lag 이 모름으로 뜬다. 정상이다.
+    events-consumer-groups: detector, archiver, archiver-s3
   collector:
     url: ${COLLECTOR_URL:http://collector-service}   # 내부 collector-service(등록 노드 조회 대상, ClusterIP). 로컬은 collector-service 의 server.port 로
   api:
